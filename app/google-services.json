@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "1032989088370",
+    "project_id": "fitlife-simran",
+    "storage_bucket": "fitlife-simran.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:1032989088370:android:71322051d0085dcb7200eb",
+        "android_client_info": {
+          "package_name": "com.simran.fitlife"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyCK4qdxC88cMYevmsxA7i6Za6ltjxbm4tM"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
