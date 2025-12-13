@@ -1,5 +1,6 @@
 package com.simran.fitlife.repository
 
+import android.util.Log
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.FirebaseFirestore
 import com.simran.fitlife.model.UserProfile
@@ -19,7 +20,7 @@ class UserRepository {
                 null
             }
         } catch (e: Exception) {
-            // Return null on error, don't crash
+            Log.e("UserRepository", "getUserProfile error: ${e.message}")
             null
         }
     }
@@ -35,6 +36,7 @@ class UserRepository {
             firestore.collection("users").document(userId).set(profileWithId).await()
             Result.success(Unit)
         } catch (e: Exception) {
+            Log.e("UserRepository", "saveUserProfile error: ${e.message}")
             Result.failure(e)
         }
     }
@@ -60,8 +62,23 @@ class UserRepository {
     }
 
     suspend fun isProfileComplete(): Boolean {
-        val profile = getUserProfile()
-        // Profile is complete if it exists AND isProfileComplete flag is true
-        return profile?.isProfileComplete == true
+        val userId = auth.currentUser?.uid ?: return false
+        return try {
+            val doc = firestore.collection("users").document(userId).get().await()
+            if (doc.exists()) {
+                // Check if isProfileComplete field is true
+                val isComplete = doc.getBoolean("isProfileComplete") ?: false
+                Log.d("UserRepository", "isProfileComplete check: $isComplete for user $userId")
+                isComplete
+            } else {
+                Log.d("UserRepository", "No profile document found for user $userId")
+                false
+            }
+        } catch (e: Exception) {
+            Log.e("UserRepository", "isProfileComplete error: ${e.message}")
+            // On error, assume profile is complete to avoid blocking user
+            // This prevents the loop if there's a permissions issue
+            true
+        }
     }
 }

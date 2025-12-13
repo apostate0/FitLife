@@ -2,6 +2,7 @@ package com.simran.fitlife.ui.home
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -9,7 +10,10 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.ExperimentalMaterialApi
+import androidx.compose.material.pullrefresh.PullRefreshIndicator
+import androidx.compose.material.pullrefresh.pullRefresh
+import androidx.compose.material.pullrefresh.rememberPullRefreshState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Notifications
@@ -20,6 +24,7 @@ import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -27,6 +32,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -41,14 +47,15 @@ import com.simran.fitlife.model.Workout
 import com.simran.fitlife.model.WorkoutLog
 import com.simran.fitlife.ui.theme.*
 import com.simran.fitlife.viewmodel.UserViewModel
+import kotlinx.coroutines.delay
 import java.util.Calendar
 
+@OptIn(ExperimentalMaterialApi::class)
 @Composable
 fun HomeScreen(
     onLogout: () -> Unit,
     userViewModel: UserViewModel
 ) {
-    val scrollState = rememberScrollState()
     val userProfile by userViewModel.userProfile.collectAsState()
     val todayProgress by userViewModel.todayProgress.collectAsState()
     val weekWorkouts by userViewModel.weekWorkouts.collectAsState()
@@ -63,162 +70,224 @@ fun HomeScreen(
     var showActiveWorkout by remember { mutableStateOf<Workout?>(null) }
     var showMealPicker by remember { mutableStateOf(false) }
 
-    Column(
+    // Pull to refresh state - GESTURE 1
+    var refreshing by remember { mutableStateOf(false) }
+    val pullRefreshState = rememberPullRefreshState(
+        refreshing = refreshing,
+        onRefresh = {
+            refreshing = true
+            userViewModel.loadUserData()
+        }
+    )
+
+    LaunchedEffect(refreshing) {
+        if (refreshing) {
+            delay(1000)
+            refreshing = false
+        }
+    }
+
+    Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(Background)
-            .verticalScroll(scrollState)
+            .pullRefresh(pullRefreshState)
     ) {
-        // Header
-        Column(
+        LazyColumn(
             modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp)
-                .padding(top = 50.dp)
+                .fillMaxSize()
+                .background(Background)
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Column {
-                    Text(getGreeting(), fontSize = 14.sp, color = TextSecondary)
-                    Text(userName, fontSize = 22.sp, fontWeight = FontWeight.Bold, color = TextPrimary)
-                }
-                Row {
-                    Box(
-                        modifier = Modifier.size(44.dp).clip(CircleShape).background(CardDark),
-                        contentAlignment = Alignment.Center
+            item {
+                // Header
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp)
+                        .padding(top = 50.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Icon(Icons.Default.Notifications, "Notifications", tint = Color.White)
-                        Box(modifier = Modifier.size(8.dp).clip(CircleShape).background(Accent).align(Alignment.TopEnd).offset(x = (-10).dp, y = 10.dp))
+                        Column {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text(getGreeting(), fontSize = 14.sp, color = TextSecondary)
+                                Spacer(Modifier.width(8.dp))
+                                // Pull to refresh hint
+                                Icon(Icons.Default.Refresh, null, tint = TextMuted, modifier = Modifier.size(12.dp))
+                            }
+                            Text(userName, fontSize = 22.sp, fontWeight = FontWeight.Bold, color = TextPrimary)
+                        }
+                        Row {
+                            Box(
+                                modifier = Modifier.size(44.dp).clip(CircleShape).background(CardDark),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(Icons.Default.Notifications, "Notifications", tint = Color.White)
+                                Box(modifier = Modifier.size(8.dp).clip(CircleShape).background(Accent).align(Alignment.TopEnd).offset(x = (-10).dp, y = 10.dp))
+                            }
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Box(modifier = Modifier.size(44.dp).clip(CircleShape).background(Primary), contentAlignment = Alignment.Center) {
+                                Text(
+                                    text = userName.firstOrNull()?.uppercase() ?: "U",
+                                    color = Color.White,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                        }
                     }
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Box(modifier = Modifier.size(44.dp).clip(CircleShape).background(Primary), contentAlignment = Alignment.Center) {
-                        Text(
-                            text = userName.firstOrNull()?.uppercase() ?: "U",
-                            color = Color.White,
-                            fontWeight = FontWeight.Bold
-                        )
+
+                    Spacer(modifier = Modifier.height(16.dp))
+
+                    // Search Bar
+                    Row(
+                        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(CardDark).padding(horizontal = 12.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(Icons.Default.Search, "Search", tint = TextMuted)
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text("Search workouts, meals, articles...", color = TextMuted, fontSize = 14.sp)
                     }
                 }
             }
 
-            Spacer(modifier = Modifier.height(16.dp))
+            item { Spacer(modifier = Modifier.height(24.dp)) }
 
-            // Search Bar
-            Row(
-                modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(CardDark).padding(horizontal = 12.dp, vertical = 12.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Icon(Icons.Default.Search, "Search", tint = TextMuted)
-                Spacer(modifier = Modifier.width(8.dp))
-                Text("Search workouts, meals, articles...", color = TextMuted, fontSize = 14.sp)
+            item {
+                // Quick Stats - Using Real Data
+                Row(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    StatCard(modifier = Modifier.weight(1f), icon = Icons.Default.Favorite, iconColor = Primary, value = "$caloriesBurned", label = "Calories")
+                    StatCard(modifier = Modifier.weight(1f), icon = Icons.Default.Star, iconColor = Accent, value = "$workoutsThisWeek", label = "Workouts")
+                    StatCard(modifier = Modifier.weight(1f), icon = Icons.Default.DateRange, iconColor = Color(0xFF4CAF50), value = "$minutesToday", label = "Minutes")
+                }
             }
-        }
 
-        Spacer(modifier = Modifier.height(24.dp))
+            item { Spacer(modifier = Modifier.height(24.dp)) }
 
-        // Quick Stats - Using Real Data
-        Row(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            StatCard(modifier = Modifier.weight(1f), icon = Icons.Default.Favorite, iconColor = Primary, value = "$caloriesBurned", label = "Calories")
-            StatCard(modifier = Modifier.weight(1f), icon = Icons.Default.Star, iconColor = Accent, value = "$workoutsThisWeek", label = "Workouts")
-            StatCard(modifier = Modifier.weight(1f), icon = Icons.Default.DateRange, iconColor = Color(0xFF4CAF50), value = "$minutesToday", label = "Minutes")
-        }
-
-        Spacer(modifier = Modifier.height(24.dp))
-
-        // Daily Goal Progress
-        if (userProfile != null) {
-            Card(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
-                colors = CardDefaults.cardColors(containerColor = CardDark),
-                shape = RoundedCornerShape(16.dp)
-            ) {
-                Column(modifier = Modifier.padding(16.dp)) {
-                    Text("Daily Calorie Goal", color = TextSecondary, fontSize = 12.sp)
-                    Spacer(Modifier.height(8.dp))
-                    val consumed = todayProgress?.totalCaloriesConsumed ?: 0
-                    val goal = userProfile?.dailyCalorieGoal ?: 2000
-                    val progress = (consumed.toFloat() / goal).coerceIn(0f, 1f)
-                    Row(verticalAlignment = Alignment.Bottom) {
-                        Text("$consumed", fontSize = 28.sp, fontWeight = FontWeight.Bold, color = Primary)
-                        Spacer(Modifier.width(4.dp))
-                        Text("/ $goal kcal", color = TextSecondary, fontSize = 14.sp, modifier = Modifier.padding(bottom = 4.dp))
+            // Daily Goal Progress
+            if (userProfile != null) {
+                item {
+                    Card(
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+                        colors = CardDefaults.cardColors(containerColor = CardDark),
+                        shape = RoundedCornerShape(16.dp)
+                    ) {
+                        Column(modifier = Modifier.padding(16.dp)) {
+                            Text("Daily Calorie Goal", color = TextSecondary, fontSize = 12.sp)
+                            Spacer(Modifier.height(8.dp))
+                            val consumed = todayProgress?.totalCaloriesConsumed ?: 0
+                            val goal = userProfile?.dailyCalorieGoal ?: 2000
+                            val progress = (consumed.toFloat() / goal).coerceIn(0f, 1f)
+                            Row(verticalAlignment = Alignment.Bottom) {
+                                Text("$consumed", fontSize = 28.sp, fontWeight = FontWeight.Bold, color = Primary)
+                                Spacer(Modifier.width(4.dp))
+                                Text("/ $goal kcal", color = TextSecondary, fontSize = 14.sp, modifier = Modifier.padding(bottom = 4.dp))
+                            }
+                            Spacer(Modifier.height(8.dp))
+                            LinearProgressIndicator(
+                                progress = { progress },
+                                modifier = Modifier.fillMaxWidth().height(8.dp).clip(RoundedCornerShape(4.dp)),
+                                color = Primary,
+                                trackColor = Border
+                            )
+                        }
                     }
-                    Spacer(Modifier.height(8.dp))
-                    LinearProgressIndicator(
-                        progress = { progress },
-                        modifier = Modifier.fillMaxWidth().height(8.dp).clip(RoundedCornerShape(4.dp)),
-                        color = Primary,
-                        trackColor = Border
+                }
+                item { Spacer(modifier = Modifier.height(24.dp)) }
+            }
+
+            // Featured Workout Card - GESTURE 2: Double tap to start
+            item {
+                Text("Featured Workout", fontSize = 18.sp, fontWeight = FontWeight.Bold, color = TextPrimary, modifier = Modifier.padding(horizontal = 16.dp))
+                Text("Double-tap to quick start", fontSize = 10.sp, color = TextMuted, modifier = Modifier.padding(horizontal = 16.dp))
+                Spacer(modifier = Modifier.height(12.dp))
+            }
+
+            item {
+                Card(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp)
+                        .pointerInput(Unit) {
+                            detectTapGestures(
+                                onDoubleTap = {
+                                    showActiveWorkout = workoutTemplates.first()
+                                },
+                                onTap = {
+                                    showWorkoutPicker = true
+                                }
+                            )
+                        },
+                    colors = CardDefaults.cardColors(containerColor = CardDark),
+                    shape = RoundedCornerShape(16.dp)
+                ) {
+                    Box {
+                        AsyncImage(
+                            model = workoutTemplates.first().imageUrl,
+                            contentDescription = null,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.fillMaxWidth().height(180.dp)
+                        )
+                        Box(modifier = Modifier.fillMaxWidth().height(180.dp).background(Color.Black.copy(alpha = 0.4f)))
+                        Column(modifier = Modifier.padding(16.dp).align(Alignment.BottomStart)) {
+                            Text(workoutTemplates.first().title, fontSize = 18.sp, fontWeight = FontWeight.Bold, color = Color.White)
+                            Text("${workoutTemplates.first().durationMinutes} min • ${workoutTemplates.first().caloriesBurned} kcal", fontSize = 12.sp, color = Color.White.copy(alpha = 0.8f))
+                        }
+                        Box(
+                            modifier = Modifier
+                                .align(Alignment.CenterEnd)
+                                .padding(16.dp)
+                                .size(48.dp)
+                                .clip(CircleShape)
+                                .background(Primary),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(Icons.Default.PlayArrow, "Start", tint = Color.White)
+                        }
+                    }
+                }
+            }
+
+            item { Spacer(modifier = Modifier.height(24.dp)) }
+
+            // Quick Actions
+            item {
+                Text("Quick Actions", fontSize = 18.sp, fontWeight = FontWeight.Bold, color = TextPrimary, modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
+            }
+
+            item {
+                Row(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    QuickActionCard(
+                        modifier = Modifier.weight(1f),
+                        icon = Icons.Default.PlayArrow,
+                        iconColor = Primary,
+                        title = "Start Workout",
+                        subtitle = "Begin a session",
+                        onClick = { showWorkoutPicker = true }
+                    )
+                    QuickActionCard(
+                        modifier = Modifier.weight(1f),
+                        icon = Icons.Default.Add,
+                        iconColor = Accent,
+                        title = "Log Meal",
+                        subtitle = "Track nutrition",
+                        onClick = { showMealPicker = true }
                     )
                 }
             }
-            Spacer(modifier = Modifier.height(24.dp))
+
+            item { Spacer(modifier = Modifier.height(100.dp)) }
         }
 
-        // Featured Workout Card - Now Clickable
-        Text("Featured Workout", fontSize = 18.sp, fontWeight = FontWeight.Bold, color = TextPrimary, modifier = Modifier.padding(horizontal = 16.dp))
-        Spacer(modifier = Modifier.height(12.dp))
-        Card(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp)
-                .clickable { showActiveWorkout = workoutTemplates.first() },
-            colors = CardDefaults.cardColors(containerColor = CardDark),
-            shape = RoundedCornerShape(16.dp)
-        ) {
-            Box {
-                AsyncImage(
-                    model = workoutTemplates.first().imageUrl,
-                    contentDescription = null,
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier.fillMaxWidth().height(180.dp)
-                )
-                Box(modifier = Modifier.fillMaxWidth().height(180.dp).background(Color.Black.copy(alpha = 0.4f)))
-                Column(modifier = Modifier.padding(16.dp).align(Alignment.BottomStart)) {
-                    Text(workoutTemplates.first().title, fontSize = 18.sp, fontWeight = FontWeight.Bold, color = Color.White)
-                    Text("${workoutTemplates.first().durationMinutes} min • ${workoutTemplates.first().caloriesBurned} kcal", fontSize = 12.sp, color = Color.White.copy(alpha = 0.8f))
-                }
-                Box(
-                    modifier = Modifier
-                        .align(Alignment.CenterEnd)
-                        .padding(16.dp)
-                        .size(48.dp)
-                        .clip(CircleShape)
-                        .background(Primary),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(Icons.Default.PlayArrow, "Start", tint = Color.White)
-                }
-            }
-        }
-
-        Spacer(modifier = Modifier.height(24.dp))
-
-        // Quick Actions - Now Functional
-        Text("Quick Actions", fontSize = 18.sp, fontWeight = FontWeight.Bold, color = TextPrimary, modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
-        Row(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            QuickActionCard(
-                modifier = Modifier.weight(1f),
-                icon = Icons.Default.PlayArrow,
-                iconColor = Primary,
-                title = "Start Workout",
-                subtitle = "Begin a session",
-                onClick = { showWorkoutPicker = true }
-            )
-            QuickActionCard(
-                modifier = Modifier.weight(1f),
-                icon = Icons.Default.Add,
-                iconColor = Accent,
-                title = "Log Meal",
-                subtitle = "Track nutrition",
-                onClick = { showMealPicker = true }
-            )
-        }
-
-        Spacer(modifier = Modifier.height(100.dp))
+        // Pull to refresh indicator
+        PullRefreshIndicator(
+            refreshing = refreshing,
+            state = pullRefreshState,
+            modifier = Modifier.align(Alignment.TopCenter),
+            backgroundColor = CardDark,
+            contentColor = Primary
+        )
     }
 
     // Workout Picker Dialog
@@ -276,7 +345,7 @@ fun HomeScreen(
 @Composable
 private fun getGreeting(): String {
     val hour = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
-    return when { hour < 12 -> "Good Morning"; hour < 18 -> "Good Afternoon"; else -> "Good Evening" }
+    return when { hour < 12 -> "Good Morning ↓"; hour < 18 -> "Good Afternoon ↓"; else -> "Good Evening ↓" }
 }
 
 @Composable

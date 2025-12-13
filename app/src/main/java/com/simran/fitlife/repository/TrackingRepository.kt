@@ -24,14 +24,17 @@ class TrackingRepository {
         val endOfDay = SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.getDefault()).parse("$today 23:59:59")?.time ?: 0
 
         return try {
-            firestore.collection("meal_logs")
+            // Simple query by userId, then filter locally to avoid compound index
+            val allMeals = firestore.collection("meal_logs")
                 .whereEqualTo("userId", userId)
-                .whereGreaterThanOrEqualTo("timestamp", startOfDay)
-                .whereLessThanOrEqualTo("timestamp", endOfDay)
-                .orderBy("timestamp", Query.Direction.DESCENDING)
                 .get().await()
                 .toObjects(MealLog::class.java)
+            
+            // Filter to today's meals locally
+            allMeals.filter { it.timestamp in startOfDay..endOfDay }
+                .sortedByDescending { it.timestamp }
         } catch (e: Exception) {
+            android.util.Log.e("TrackingRepo", "getMealsForToday error: ${e.message}")
             emptyList()
         }
     }

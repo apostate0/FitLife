@@ -64,4 +64,5 @@ dependencies {
     implementation(libs.firebase.firestore)
     implementation(libs.androidx.navigation.compose)
     implementation(libs.coil.compose)
+    implementation("androidx.compose.material:material:1.6.0")
 }
